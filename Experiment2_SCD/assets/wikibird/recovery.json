@@ -1,0 +1,72 @@
+{
+ "what": "Names of the 10,904 columns of the authors' zeroshot_weights_all_wikibird_vit_b_16.pt (SCD, Visual-AI/SCD), whose source list wiki_birdclass_names.txt is not distributed.",
+ "source": {
+  "page": "https://en.wikipedia.org/wiki/List_of_birds_by_common_name",
+  "base_revision": 1154373909,
+  "base_revision_timestamp": "2023-05-12T01:56:13Z",
+  "other_revisions_pooled_for_unmatched_columns": [
+   994111314,
+   997501389,
+   1004075091,
+   1041186378,
+   1080203072,
+   1091871308,
+   1110713082,
+   1136178814,
+   1191579770,
+   1225542302
+  ],
+  "licence": "Wikipedia text, CC BY-SA 4.0; this list is a derived factual list of bird common names"
+ },
+ "method": [
+  "parse the bullet items of the page (link targets and labels), in page order (alphabetical)",
+  "monotone dynamic-programming alignment of page names to weight columns by one-template CLIP similarity",
+  "embedded text = name.lower().replace('-', '_') (the authors' form; the raw '-' spelling gives cosine 0.94-0.98, this form >= 0.999)",
+  "unmatched columns: top-8 one-template retrieval over names pooled from 11 revisions, accepted only if the 80-template weight has cosine >= 0.999 with the stored column",
+  "exact 80-template check (open_clip ViT-B-16-quickgelu fp32, CPU) of every aligned column with one-template similarity < 0.93 plus a seeded sample of 400",
+  "columns without a verified name get the placeholder __unresolved_column_<j>__ (never equal to a CUB name)"
+ ],
+ "counts": {
+  "columns": 10904,
+  "aligned": 10849,
+  "resolved": 55,
+  "aligned_failed_exact_check": 0,
+  "placeholders": 0,
+  "aligned_exact_checked": 579
+ },
+ "placeholder_columns": [],
+ "verification_in_notebook": "Experiment2_SCD_CUB.ipynb recomputes all columns with the official CLIP package on GPU (VOCAB_EXACT_CHECK='all') and replaces any failing name by a placeholder before use.",
+ "local_checks_2026_12_04": {
+  "exact_80_template": "634 columns (all 55 resolved + 579 aligned: every aligned column with one-template similarity < 0.93 and a seeded sample of 400): minimum cosine 0.99959 (open_clip ViT-B-16-quickgelu fp32, CPU, text = name.lower().replace('-', '_'))",
+  "one_template_retrieval_all_columns": {
+   "top1": 0.9996331621423331,
+   "top5": 1.0,
+   "not_top1": [
+    [
+     562,
+     "Band-tailed nighthawk",
+     2,
+     "Short-tailed nighthawk"
+    ],
+    [
+     553,
+     "Band-tailed antbird",
+     1,
+     "Stub-tailed antbird"
+    ],
+    [
+     5275,
+     "Lovely sunbird",
+     1,
+     "Beautiful sunbird"
+    ],
+    [
+     567,
+     "Band-winged nightjar",
+     1,
+     "Standard-winged nightjar"
+    ]
+   ]
+  }
+ }
+}

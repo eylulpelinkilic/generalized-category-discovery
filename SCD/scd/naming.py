@@ -42,13 +42,15 @@ class NamingConfig:
     solver: str = "munkres"         # "munkres" (official) | "scipy"
     known_filter: str = "official"  # partially supervised: "official" (index-space defect) | "fixed"
     insufficient_pool: str = "extend"  # official: KeyError ("error")
+    reassign_logit_dtype: str = "float32"  # "float16": round 100 * cos to fp16 before argmax (official CUDA fp16)
 
     def __post_init__(self):
         if self.num_common_linear > self.num_common_vote:
             raise ValueError("num_common_linear > num_common_vote: names outside the pool would enter the matrix")
         for name, ok in (("assignment", {"hungarian", "plurality"}), ("pool_order", {"official_set", "first_appearance"}),
                          ("solver", {"munkres", "scipy"}), ("known_filter", {"official", "fixed"}),
-                         ("insufficient_pool", {"extend", "error"})):
+                         ("insufficient_pool", {"extend", "error"}),
+                         ("reassign_logit_dtype", {"float32", "float16"})):
             if getattr(self, name) not in ok:
                 raise ValueError(f"{name} must be one of {sorted(ok)}")
 
@@ -187,13 +189,20 @@ def name_clusters(topk_idx, labels, clusters, cfg: NamingConfig, num_slots: int,
             "total_weight": int(sum(sl["weight"] for sl in slots)), "repairs": repairs}
 
 
-def reassign(image_emb: np.ndarray, text_emb: np.ndarray, sel_cols: list, batch: int = 8192):
-    """Each image to its highest-scoring selected name (first maximum on ties). Returns positions and tie count."""
+def reassign(image_emb: np.ndarray, text_emb: np.ndarray, sel_cols: list, batch: int = 8192,
+             logit_dtype: str = "float32"):
+    """Each image to its highest-scoring selected name (first maximum on ties). Returns positions and tie count.
+    `logit_dtype="float16"`: the logits 100 * cos are rounded to fp16 first (the official fp16 CUDA computation;
+    torch.argmax also returns the first maximum)."""
     T = text_emb[np.asarray(sel_cols, dtype=np.int64)].astype(np.float32)
     out = np.zeros(len(image_emb), np.int64)
     ties = 0
     for s in range(0, len(image_emb), batch):
         L = image_emb[s:s + batch].astype(np.float32) @ T.T
+        if logit_dtype == "float16":
+            L = (100.0 * L).astype(np.float16).astype(np.float32)
+        elif logit_dtype != "float32":
+            raise ValueError(logit_dtype)
         out[s:s + len(L)] = L.argmax(1)
         ties += int(((L == L.max(1, keepdims=True)).sum(1) > 1).sum())
     return out, ties
@@ -237,7 +246,7 @@ def refine(image_emb, text_emb, vocab, topk_idx, init_labels, cfg: NamingConfig,
             cand = list(cur_names)
         sel_cols = [vocab.first_index[n] for n in cand]
         before = labels
-        labels, ties = reassign(image_emb, text_emb, sel_cols)
+        labels, ties = reassign(image_emb, text_emb, sel_cols, logit_dtype=cfg.reassign_logit_dtype)
         rec = {"iteration": it, "clusters_named": len(clusters), "num_slots": num_slots, **{k: step[k] for k in
                ("pool_size", "matrix_size", "total_weight", "repairs")},
                "slots": [{k: (v if k != "top_votes" else [[int(a), int(b)] for a, b in v]) for k, v in sl.items()}

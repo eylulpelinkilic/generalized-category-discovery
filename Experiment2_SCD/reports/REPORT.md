@@ -20,6 +20,7 @@ paper, code and assets: `../docs/INSPECTION.md`.
 | Protocols B/R through their entry points on Experiment 1's synthetic smoke run; protocol-A smoke | software check only | pass (not results) |
 | Experiment 2 unit tests | software | 11 pass |
 | CC12M textual enhancement | — | documented only (`docs/EXTENSION_TE.md`) |
+| CUB paper reproduction + SCD vs Experiment 1 (`kaggle/Experiment2_SCD_CUB.ipynb`) | **local reduced check run** (real data, CPU fp32, 1 seed) | done 2026-12-07, §8; the planned run (GPU fp16, seeds 0-2, size_min sensitivity, all-column vocabulary check, optional TE) **pending on Kaggle** |
 
 Pending commands (protocol A), on a GPU machine with the Experiment 1 ImageNet-100 manifest, or the notebook:
 
@@ -257,3 +258,49 @@ answered here at cluster level: wrongly named clusters are those whose members' 
    is too strict for large vocabularies and too loose for small ones.
 6. **Protocol A on Kaggle.** Run the ImageNet-100 reproduction to see whether these CUB findings hold where the
    vocabulary (67,893 names) is much larger than K, so that distinctness and reassignment have slack.
+
+## 8. CUB paper reproduction and SCD vs Experiment 1: local reduced check run (2026-12-07)
+
+**What this is.** `kaggle/Experiment2_SCD_CUB.ipynb` executed locally in `MODE="full"` on all 4,496 unlabelled
+training images, with deviations: official `clip` package on **CPU in fp32** (the authors used fp16 on GPU), CSS-k-means
+**seed 0 only**, no size_min sensitivity, vocabulary exact check on 497 columns instead of all 10,904, TE off. All 16
+stages ran (`outputs/kaggle_local/full/`, not in Git). These numbers are a real-data check of the pipeline, not the
+final reproduction; the planned run is the Kaggle one.
+
+Checks that passed: upstream at `2ce64f7` (29/29 code checks, file hashes equal; remote HEAD unchanged); SCD rows =
+authors' `gcd_cub_all.pt` rows = Experiment 1's partition (class sequence, masks, id sets; 64 rows re-encoded with
+`cub_model_best.pt` are each nearest to their own row); recovered bird list exact check min cosine 0.99960 (497
+columns, official package); Experiment 1 join clean (0 missing / duplicate / membership / path mismatches) and the
+Hungarian ACC of Experiment 1's clusters recomputed = saved 50.78 %; closed-vocabulary reference = Experiment 1's saved
+40.458 % (0 clusters named differently, max |ΔA| 6e-5).
+
+Paper Table 2 (CUB, partially supervised) vs this run:
+
+| Row | Metric | Paper | This run |
+|---|---|---|---|
+| Zero-shot transfer (UB), 200 target names | sACC / ACC | 54.1 / 55.8 | 54.07 / 55.83 |
+| Zero-shot transfer (baseline), bird list | sACC | 20.2 | 20.22 |
+| GCD baseline (here: SS-k-means, no size limits, on the authors' features) | ACC | 54.0 | 48.44 |
+| Ours (CSS-k-means), size_min 10 | ACC | 52.9 | 51.98 |
+| Ours (semantic naming), upstream known-name filter | sACC / ACC | 28.2 / 46.8 | 26.45 / 48.11 |
+| same, corrected known-name filter | sACC / ACC | — | 27.60 / 48.15 |
+
+The zero-shot rows depend only on the vocabulary, the name-to-class mapping, the CLIP features and the evaluation ids;
+matching them to 0.05 points supports the recovered list and the mapping. The remaining gaps involve the clustering
+(the authors' size_min is unknown, their runs unseeded; one seed here) and are to be read from the Kaggle seeds.
+
+Comparison on Experiment 1's images and GCD clusters (same CLIP features, authors' 80-template bird weights,
+same starting memberships; sACC all / old / new; ACC on the method's groups):
+
+| Method | ptsup (anchor names kept) | open (Experiment 1's protocol) |
+|---|---|---|
+| A mean similarity | 34.32 / 81.39 / 10.78; ACC 50.78 | 15.32 / 17.81 / 14.08; ACC 50.78 |
+| B1 top-1 plurality | 34.96 / 81.39 / 11.75 | 22.22 / 27.75 / 19.45 |
+| B2 top-3 plurality | 33.74 / 81.39 / 9.91 | 17.90 / 20.28 / 16.72 |
+| B3 SCD unique (top-3 votes, pool, Hungarian) | 33.81 / 81.39 / 10.01 | 19.31 / 23.55 / 17.18 |
+| C SCD refinement | 26.67 / 47.36 / 16.32; ACC 47.78 (8 iterations) | 19.82 / 22.68 / 18.39; ACC 48.02 (4 iterations) |
+
+Images moved by refinement per iteration: ptsup 2,828 / 879 / 295 / 176 / 33 / 53 / 26 / 0; open 2,501 / 365 / 34 / 0.
+In ptsup, refinement trades Old for New (Old -34.0, New +6.3 points): images of known classes leave their anchor
+names for voted names. In the open protocol, per-image top-1 voting (B1) beats mean similarity (A) by 6.9 points.
+Single seed, CPU fp32: to be confirmed by the Kaggle run before interpretation.

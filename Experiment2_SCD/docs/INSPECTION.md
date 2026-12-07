@@ -94,6 +94,35 @@ CUB 3/10/2, Stanford Dogs 2/5/2 (unsup) or 1/5/2 (ptsup). Defaults: 5/20/4. The 
     CLIP model's `forward` (which needs text) and crashes; the shipped features contain no ImageNet-100 CLIP features
     (`clip_imagenet_100_all.pt` is absent from `extracted_features.zip`).
 
+19. *CUB, CSS-k-means minimum size (main_ptsup.py).* The default `--cluster_size_min 50` is infeasible for CUB: 200
+    clusters x 50 = 10,000 > 4,496 unlabelled images (the min-cost flow has no solution). The authors' CUB value is
+    not published. `Experiment2_SCD_CUB.ipynb` fixes 10 before running, reports 5 and 15 as sensitivity, and never
+    selects by test accuracy.
+20. *CUB CLIP features not shipped.* `extracted_features.zip` has `gcd_cub_all.pt` and `img2text_gcd_cub_all.pt` but no
+    `clip_cub_all.pt`; with `--feat_model gcd` the missing file is extracted by `extract_feature(model, ...)`, which for
+    CLIP calls `encode_image` (fine here, unlike item 18), so the authors' run computed it locally. The notebook
+    recomputes it with the official package (fp16 on GPU, normalised in fp16, CLIP preprocessing).
+21. *Bird list not shipped.* `get_nouns('wikibird')` reads `wiki_birdclass_names.txt` from a machine-specific path; only
+    the 80-template weights (fp16 [512, 10,904]) are distributed. The embedded text is
+    `name.lower().replace('-', '_')` (e.g. "a photo of a ant_eating chat."): it reproduces the stored columns
+    (cosine >= 0.9997), whereas the Wikipedia spelling with '-' gives 0.94-0.98. Recovery: §4b.
+22. *CUB name-to-class mapping.* Class names are `classes.txt` entries after the dot, `lower()`, `-`->`_`, keyed by the
+    original class index (SCD's CUB loader does not remap targets, `target_transform = None`). Names absent from the
+    normalised bird list are replaced by the CLIP text-text nearest name among the list without any CUB name (80
+    templates on the underscored name, top-1, **no** uniqueness constraint, unlike the Stanford Dogs branch), so two
+    CUB classes can share one target. sACC is the exact string match against these targets.
+23. *End of main_ptsup.py.* After the loop, module-level code calls `evaluate_soft_semantic_acc(..., wnid_to_synset,
+    name_to_wnids)`, which are defined only for `--corpus wordnet`: a CUB/wikibird run ends with `NameError` after
+    printing its results.
+24. *README Table 2, CUB.* The README row "Ours (Semantic Naming)" shows CUB sACC 35.3 / ACC 52.9; the paper (v2) has
+    sACC 28.2 / ACC 46.8 for that row (35.3 is the TE row's sACC, 52.9 the CSS-k-means ACC). The reproduction uses the
+    paper's values: UB 54.1 / 55.8, zero-shot baseline sACC 20.2, GCD baseline ACC 54.0, CSS-k-means ACC 52.9,
+    Ours 28.2 / 46.8, Ours w/ TE 35.3 / 42.5.
+25. *TE features for CUB.* `img2text_gcd_cub_all.pt` (44,479,343 B, sha256 `a71b9494...`) has `all_feats` [5,994, 1,280]:
+    the first 768 dimensions equal `gcd_cub_all.pt` exactly (max |diff| 0), the last 512 are a text vector of norm
+    ~1.00; targets and masks equal those of `gcd_cub_all.pt`. With `--feat_model img2text_gcd`, `extract_feat` must be
+    False (the default True calls an undefined model), so the file is used as is.
+
 ## 4. The vocabulary, recovered and verified
 
 The noun list is not distributed, but its embeddings are: `zeroshot_weights_all_nouns_vit_b_16.pt`, fp16 [512, **67,893**].
@@ -116,6 +145,30 @@ cosine **0.99959**), runs a one-template retrieval check over all 67,893 positio
 continue if the exact check fails (`outputs/vocabulary/*/alignment.json`; run on 2026-11-12, passed). The `all_name_desc` file in the same zip has 82,114 columns (= noun synsets
 with a hypernym); it is not used. The 100 ImageNet-100 target names are all in the vocabulary; two of them
 ('dalmatian', 'cardigan') have duplicate columns (item 11).
+
+## 4b. The bird vocabulary (CUB), recovered and verified
+
+Source: Wikipedia, *List of birds by common name* (CC BY-SA 4.0). The 10,904 stored columns follow the page's
+alphabetical order. Base revision 1154373909 (2023-05-12); names of ten other revisions (2020-12 to 2024-05) pooled for
+columns the base revision does not explain. Steps: monotone dynamic-programming alignment of page names to columns
+by one-template similarity (10,849 columns aligned, 55 not), retrieval over the pooled names for the rest, and the
+exact 80-template check (cosine >= 0.999) in the authors' embedded form (item 21). Result: all 10,904 columns named (55 by retrieval), no placeholder; exact check on 634 columns (all retrieved ones, every aligned column with one-template similarity < 0.93, 400 seeded) has minimum cosine 0.99959; over all columns the one-template text of each name retrieves its own column first for 99.96 % and within the top 5 for 100 % (the 4 exceptions are near-synonyms such as 'Lovely sunbird' / 'Beautiful sunbird'). Under the authors' normalisation the list has no duplicate names; 177 of the 200 CUB names occur in it, the other 23 go through the official mapping (CPU fp32 computation; the notebook recomputes it on GPU; e.g. 'geococcyx' -> 'oleaginous_hemispingus', 'sayornis' -> 'lesser_shortwing', 'artic_tern' (CUB's spelling) -> 'little_tern', 'le_conte_sparrow' -> 'great_sparrow' although 'leconte_sparrow' exists), so some classes can hardly be named correctly under the official protocol. Columns without a verified name get
+the placeholder `__unresolved_column_<j>__`, which can never equal a CUB target. Files:
+`assets/wikibird/wiki_birdclass_names_recovered.txt` (one name per column) and `assets/wikibird/recovery.json`
+(revisions, counts, placeholder columns). The search scripts were scratch tools and are not kept; the list is checked independently of how it was found: `tools/check_wikibird_names.py` (CPU) and the notebook, which re-checks every column with the official CLIP package on GPU
+and replaces any failing name by a placeholder before use (stops if a column a CUB class maps to fails).
+
+CUB split and rows (checked locally on 2026-12-04 with the CUB metadata, the authors' files and Experiment 1):
+* GCD's SSB split from the pinned clone (`gcd/data/ssb_splits/cub_osr_splits.pkl`, sha256 `48bdcaa0...`) equals
+  Experiment 1's `classes.csv` known classes, in the same order, and the classes flagged in the authors' file.
+* Rebuilding GCD's labelled subsample (`np.random.seed(0)`, choice of 50 % of the known-class training images)
+  gives rows whose class sequence and masks equal the authors' `gcd_cub_all.pt` row by row (5,994 rows: 1,498
+  labelled, then 4,496 unlabelled = 1,499 old + 2,997 new) and whose id sets equal Experiment 1's labelled /
+  unlabelled sets.
+* Image level: 24 seeded rows re-encoded with the authors' `cub_model_best.pt` (sha256 `dc481963...`; DINO ViT-B/16 from
+  torch.hub, CLIP preprocessing as upstream, CPU fp32) are each nearest to their own row among all 5,994 (cosine
+  min 0.9937, mean 0.9993). timm's `vit_base_patch16_224` with the same state dict gives the same outputs (max |diff|
+  1.3e-5), the offline fallback.
 
 ## 5. Checkpoints and features
 

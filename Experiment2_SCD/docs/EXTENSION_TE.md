@@ -1,6 +1,9 @@
-# Planned extension: textual enhancement (TE) with CC12M — not implemented
+# Planned extension: textual enhancement (TE) with CC12M
 
-Status: documented only. The core reproduction (protocol A) runs without TE, as the paper's main "Ours" rows.
+Status: for ImageNet-100 (protocol A) documented only; the core reproduction runs without TE, as the paper's main
+"Ours" rows. For CUB, `kaggle/Experiment2_SCD_CUB.ipynb` has an optional switch (`RUN_TEXTUAL_ENHANCEMENT`, off by
+default) that uses the authors' released `img2text_gcd_cub_all.pt` as clustering features (route 1 below; its
+first 768 dimensions equal `gcd_cub_all.pt` exactly, so the row order is verified; INSPECTION.md item 25).
 
 ## What TE is (paper Sec. 3.4, 4.3, App. A.4)
 

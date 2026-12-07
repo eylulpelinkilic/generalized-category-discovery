@@ -15,7 +15,10 @@ re-implementation (no code copied from the authors; see `../SCD/ATTRIBUTION.md`)
 ```
 e2/            stages: vocab_stage, embed, assets, fixed (B), voting, refine_gcd (R), repro (A), errors, report, smoke
 configs/       base.yaml, cub.yaml (B, R), imagenet100.yaml (A)
-kaggle/        make_notebooks.py -> e2_imagenet100.ipynb, e2_cub.ipynb
+kaggle/        make_notebooks.py -> e2_imagenet100.ipynb, e2_cub.ipynb;
+               make_scd_cub_notebook.py -> Experiment2_SCD_CUB.ipynb (+ run_notebook_locally.py)
+scdcub.py      the CUB reproduction/comparison module embedded in Experiment2_SCD_CUB.ipynb
+assets/        wikibird/: recovered bird-name list (committed, small)
 tests/         software checks (synthetic data only)
 outputs/       (not in Git) <dataset>/<protocol>/<model>/<seed>/<config hash>/..., vocabulary/, cache/, assets/
 reports/       committed report and figures
@@ -62,6 +65,23 @@ e2cub report                                                  # reports/GENERATE
 ```
 
 `--set` must come before the command name (it is an option of the main parser).
+
+## CUB paper reproduction and comparison (Kaggle notebook)
+
+`kaggle/Experiment2_SCD_CUB.ipynb` reproduces the paper's CUB result in the partially supervised setting (Table 2:
+sACC 28.2, ACC 46.8) from the authors' features and text weights, and compares SCD with Experiment 1's grounding on
+Experiment 1's own images and GCD clusters (A mean similarity, B SCD voting on fixed clusters, C SCD refinement). It
+is self-contained (code and the recovered bird-name list are embedded) and carries its own run guide. Regenerate it
+after changing `scdcub.py`, `../SCD/scd/` or `assets/wikibird/`:
+
+```bash
+../.venv/bin/python kaggle/make_scd_cub_notebook.py
+../.venv/bin/python -m unittest tests.test_scdcub                 # synthetic software checks
+# local smoke execution (CPU, open_clip fallback): see the docstring of kaggle/run_notebook_locally.py
+```
+
+`assets/wikibird/` holds the bird names recovered from Wikipedia for the authors' 10,904 weight columns and their
+provenance (`recovery.json`); `tools/check_wikibird_names.py <weights.pt>` re-verifies the list against the authors' weights on CPU. See `docs/INSPECTION.md` §3 items 19-25 and §4b for the CUB-specific findings.
 
 ## Status
 

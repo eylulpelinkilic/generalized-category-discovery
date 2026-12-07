@@ -51,6 +51,15 @@ def normalise(name: str) -> str:
     return name.lower().replace("-", "_")
 
 
+def normalise_wiki(name: str) -> str:
+    """The official normalisation of the Wikipedia bird/dog lists (`--corpus wikibird|wikidog`, main_ptsup.py):
+    first `lower().replace('-', '_')`, then `lower().replace("'s", "").replace(' ', '_')`."""
+    return normalise(name).lower().replace("'s", "").replace(" ", "_")
+
+
+NORMALISERS = {"wordnet": normalise, "wiki": normalise_wiki}
+
+
 def wnid(synset) -> str:
     return "n{:08d}".format(synset.offset())
 
@@ -61,12 +70,14 @@ class Vocabulary:
 
     raw: list[str]
     source: str
+    rule: str = "wordnet"                      # normalisation rule: "wordnet" (default) | "wiki" (bird/dog lists)
     names: list[str] = field(init=False)
     first_index: dict = field(init=False)      # normalised name -> first column (official `nouns.index`)
     columns_of: dict = field(init=False)       # normalised name -> every column with that name
 
     def __post_init__(self):
-        self.names = [normalise(r) for r in self.raw]
+        norm = NORMALISERS[self.rule]
+        self.names = [norm(r) for r in self.raw]
         self.first_index, self.columns_of = {}, {}
         for v, n in enumerate(self.names):
             self.first_index.setdefault(n, v)
@@ -87,7 +98,8 @@ class Vocabulary:
         return hashlib.sha256("\n".join(self.raw).encode()).hexdigest()
 
     def describe(self) -> dict:
-        return {"source": self.source, "n_columns": len(self.raw), "n_unique_normalised": len(self.first_index),
+        return {"source": self.source, "rule": self.rule, "n_columns": len(self.raw),
+                "n_unique_normalised": len(self.first_index),
                 "n_duplicate_columns": len(self.duplicate_columns), "sha256_raw": self.sha256(),
                 "first": self.raw[:5], "last": self.raw[-3:]}
 

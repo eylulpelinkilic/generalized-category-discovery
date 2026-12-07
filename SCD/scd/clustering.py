@@ -53,6 +53,11 @@ def constrained_assignment(X: np.ndarray, C: np.ndarray, size_min: int, size_max
     if n < k * size_min or n > k * size_max:
         raise ValueError(f"infeasible size limits: {n} points, {k} clusters, [{size_min}, {size_max}]")
     D = np.sqrt(_sq_dist(X, C))
+    if size_min == 0 and size_max >= n:
+        # no active constraint (SS-k-means): the flow optimum is each point's cheapest cluster under the same
+        # rounded cost; ties go to the lowest cluster index instead of the solver's choice
+        labels = np.around(D * 1000, 0).argmin(1).astype(np.int64)
+        return labels, float((D[np.arange(n), labels] ** 2).sum())
     x_ix = np.arange(n)
     cd_ix = n + np.arange(k)
     c_ix = n + k + np.arange(k)
